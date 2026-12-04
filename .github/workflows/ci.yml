@@ -1,0 +1,59 @@
+# Build and test on every PR and push. Publishing stays in release-nuget.yml.
+
+name: CI
+
+on:
+  push:
+    branches:
+      - master
+      - main
+  pull_request:
+    branches:
+      - master
+      - main
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET SDKs
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            11.0.x
+
+      - name: Restore
+        run: dotnet restore MarkdownToPdf.slnx
+
+      - name: Resolve build configuration
+        id: config
+        env:
+          SIXLABORS_LICENSE_KEY: ${{ secrets.SIXLABORS_LICENSE_KEY }}
+        run: |
+          if [ -n "${SIXLABORS_LICENSE_KEY:-}" ]; then
+            echo "configuration=Release" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::SIXLABORS_LICENSE_KEY is not set; running Debug CI. Add a Six Labors community key for Release builds (see README)."
+            echo "configuration=Debug" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build
+        env:
+          SIXLABORS_LICENSE_KEY: ${{ secrets.SIXLABORS_LICENSE_KEY }}
+        run: dotnet build MarkdownToPdf.slnx -c ${{ steps.config.outputs.configuration }} --no-restore
+
+      - name: Test
+        env:
+          SIXLABORS_LICENSE_KEY: ${{ secrets.SIXLABORS_LICENSE_KEY }}
+        run: dotnet test MarkdownToPdf.slnx -c ${{ steps.config.outputs.configuration }} --no-build --verbosity normal

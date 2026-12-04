@@ -297,11 +297,19 @@ internal sealed partial class PdfWriter : IPdfDocumentWriter
         if (info.Font.Kind == PdfFontKind.Standard)
         {
             offsets[info.FontObjectId] = position;
-            using var writer = new PooledByteBuilder(96);
-            writer.AppendAscii("<< /Type /Font /Subtype /Type1 /BaseFont /"u8);
-            writer.AppendAscii(info.Font.Name);
-            writer.AppendAscii(" >>"u8);
-            WritePooledObject(output, ref position, info.FontObjectId, writer.Detach());
+            var writer = new PooledByteBuilder(96);
+            try
+            {
+                writer.AppendAscii("<< /Type /Font /Subtype /Type1 /BaseFont /"u8);
+                AppendPdfName(ref writer, info.Font.Name);
+                writer.AppendAscii(" >>"u8);
+                WritePooledObject(output, ref position, info.FontObjectId, writer.Detach());
+            }
+            finally
+            {
+                writer.Dispose();
+            }
+
             return;
         }
 
@@ -312,30 +320,37 @@ internal sealed partial class PdfWriter : IPdfDocumentWriter
 
         offsets[info.FontDescriptorId!.Value] = position;
         {
-            using var desc = new PooledByteBuilder(256);
-            desc.AppendAscii("<< /Type /FontDescriptor "u8);
-            desc.AppendAscii("/FontName /"u8);
-            desc.AppendAscii(data.PostScriptName);
-            desc.AppendAscii(" /Flags 32 /FontBBox ["u8);
-            desc.AppendInt(data.XMin);
-            desc.AppendByte((byte)' ');
-            desc.AppendInt(data.YMin);
-            desc.AppendByte((byte)' ');
-            desc.AppendInt(data.XMax);
-            desc.AppendByte((byte)' ');
-            desc.AppendInt(data.YMax);
-            desc.AppendAscii("] /ItalicAngle "u8);
-            desc.AppendDouble(data.ItalicAngle);
-            desc.AppendAscii(" /Ascent "u8);
-            desc.AppendInt(data.Ascent);
-            desc.AppendAscii(" /Descent "u8);
-            desc.AppendInt(data.Descent);
-            desc.AppendAscii(" /CapHeight "u8);
-            desc.AppendInt(data.Ascent);
-            desc.AppendAscii(" /StemV 80 /FontFile2 "u8);
-            desc.AppendInt(info.FontFileId.Value);
-            desc.AppendAscii(" 0 R >>"u8);
-            WritePooledObject(output, ref position, info.FontDescriptorId.Value, desc.Detach());
+            var desc = new PooledByteBuilder(256);
+            try
+            {
+                desc.AppendAscii("<< /Type /FontDescriptor "u8);
+                desc.AppendAscii("/FontName /"u8);
+                AppendPdfName(ref desc, data.PostScriptName);
+                desc.AppendAscii(" /Flags 32 /FontBBox ["u8);
+                desc.AppendInt(data.XMin);
+                desc.AppendByte((byte)' ');
+                desc.AppendInt(data.YMin);
+                desc.AppendByte((byte)' ');
+                desc.AppendInt(data.XMax);
+                desc.AppendByte((byte)' ');
+                desc.AppendInt(data.YMax);
+                desc.AppendAscii("] /ItalicAngle "u8);
+                desc.AppendDouble(data.ItalicAngle);
+                desc.AppendAscii(" /Ascent "u8);
+                desc.AppendInt(data.Ascent);
+                desc.AppendAscii(" /Descent "u8);
+                desc.AppendInt(data.Descent);
+                desc.AppendAscii(" /CapHeight "u8);
+                desc.AppendInt(data.Ascent);
+                desc.AppendAscii(" /StemV 80 /FontFile2 "u8);
+                desc.AppendInt(info.FontFileId.Value);
+                desc.AppendAscii(" 0 R >>"u8);
+                WritePooledObject(output, ref position, info.FontDescriptorId.Value, desc.Detach());
+            }
+            finally
+            {
+                desc.Dispose();
+            }
         }
 
         offsets[info.FontObjectId] = position;
@@ -346,7 +361,7 @@ internal sealed partial class PdfWriter : IPdfDocumentWriter
             try
             {
                 obj.AppendAscii("<< /Type /Font /Subtype /TrueType /BaseFont /"u8);
-                obj.AppendAscii(data.PostScriptName);
+                AppendPdfName(ref obj, data.PostScriptName);
                 obj.AppendAscii(" /FirstChar 32 /LastChar 126 /Widths ["u8);
                 AppendWidths(ref obj, data.Widths);
                 obj.AppendAscii("] /FontDescriptor "u8);
@@ -790,6 +805,11 @@ internal sealed partial class PdfWriter : IPdfDocumentWriter
         for (var i = firstEscapeIndex; i < text.Length; i++)
         {
             var ch = text[i];
+            if (ch > 127)
+            {
+                throw new NotSupportedException("Only ASCII text is supported in the renderer for now.");
+            }
+
             switch (ch)
             {
                 case '\\':
@@ -814,6 +834,39 @@ internal sealed partial class PdfWriter : IPdfDocumentWriter
             }
         }
     }
+
+    /// <summary>
+    /// Writes a PDF name token body (without the leading '/'), escaping characters
+    /// that are illegal or ambiguous in PDF names per ISO 32000.
+    /// </summary>
+    private static void AppendPdfName(scoped ref PooledByteBuilder writer, string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+
+        for (var i = 0; i < name.Length; i++)
+        {
+            var ch = name[i];
+            if (ch is >= '!' and <= '~'
+                && ch is not ('#' or '/' or '(' or ')' or '<' or '>' or '[' or ']' or '{' or '}' or '%'))
+            {
+                writer.AppendByte((byte)ch);
+                continue;
+            }
+
+            var value = (int)ch;
+            if (value > 0xFF)
+            {
+                // TrueType PostScript names are expected to be ASCII; drop non-byte chars.
+                continue;
+            }
+
+            writer.AppendByte((byte)'#');
+            writer.AppendByte(ToHexNibble(value >> 4));
+            writer.AppendByte(ToHexNibble(value & 0xF));
+        }
+    }
+
+    private static byte ToHexNibble(int value) => (byte)(value < 10 ? '0' + value : 'A' + (value - 10));
 
     private static byte[] Compress(byte[] data)
     {

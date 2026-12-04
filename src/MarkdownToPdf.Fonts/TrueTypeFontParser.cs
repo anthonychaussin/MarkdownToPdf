@@ -339,18 +339,51 @@ internal static class TrueTypeFontParser
                         throw new InvalidDataException("Invalid TrueType font: UTF-16 name string length is odd.");
                     }
 
-                    return Encoding.BigEndianUnicode.GetString(data.AsSpan(stringPos, length)).Replace(" ", string.Empty);
+                    return SanitizePostScriptName(
+                        Encoding.BigEndianUnicode.GetString(data.AsSpan(stringPos, length)));
                 }
 
                 if (platformId == 1)
                 {
-                    return Encoding.ASCII.GetString(data.AsSpan(stringPos, length)).Replace(" ", string.Empty);
+                    return SanitizePostScriptName(
+                        Encoding.ASCII.GetString(data.AsSpan(stringPos, length)));
                 }
             }
         }
 
         var fallback = $"TTF{Guid.NewGuid():N}";
         return fallback;
+    }
+
+    /// <summary>
+    /// Keeps only printable ASCII suitable for a PDF name token and strips spaces.
+    /// Characters that would break PDF syntax are removed here; the writer also
+    /// hex-escapes remaining edge cases as a second line of defense.
+    /// </summary>
+    private static string SanitizePostScriptName(string rawName)
+    {
+        if (string.IsNullOrEmpty(rawName))
+        {
+            return $"TTF{Guid.NewGuid():N}";
+        }
+
+        Span<char> buffer = stackalloc char[rawName.Length];
+        var length = 0;
+        foreach (var ch in rawName)
+        {
+            if (ch is ' ' or '\t' or '\r' or '\n')
+            {
+                continue;
+            }
+
+            if (ch is >= '!' and <= '~'
+                && ch is not ('#' or '/' or '(' or ')' or '<' or '>' or '[' or ']' or '{' or '}' or '%'))
+            {
+                buffer[length++] = ch;
+            }
+        }
+
+        return length == 0 ? $"TTF{Guid.NewGuid():N}" : new string(buffer[..length]);
     }
 
     private static TableRecord RequireTable(IReadOnlyDictionary<string, TableRecord> tables, string tag)

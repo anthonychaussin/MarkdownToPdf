@@ -103,6 +103,11 @@ public sealed class PdfRenderer
     /// Asynchronously renders <paramref name="document"/> to <paramref name="output"/>
     /// using default renderer options.
     /// </summary>
+    /// <remarks>
+    /// Current implementation offloads the synchronous render pipeline via
+    /// <see cref="Task.Run(System.Action, CancellationToken)"/>. Cancellation is observed
+    /// at start and before the offloaded work begins, not mid-layout.
+    /// </remarks>
     /// <param name="document">The document to render.</param>
     /// <param name="output">A writable destination stream.</param>
     /// <param name="cancellationToken">Token used to observe cancellation.</param>

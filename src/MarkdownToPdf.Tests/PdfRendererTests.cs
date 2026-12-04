@@ -128,6 +128,20 @@ public sealed class PdfRendererTests
     }
 
     [Fact]
+    public void Render_NonAscii_After_Escape_Char_Throws()
+    {
+        // Regression: the slow escape path used to cast non-ASCII to byte instead of rejecting it.
+        var document = new PdfDocument(new IDocumentElement[]
+        {
+            Paragraph.FromText("(café)")
+        });
+
+        var renderer = new PdfRenderer();
+        var ex = Assert.Throws<NotSupportedException>(() => RenderToBytes(renderer, document));
+        Assert.Contains("ASCII", ex.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public async Task RenderAsync_To_MemoryStream_Writes_Valid_Pdf_Header_And_Text()
     {
         var document = new PdfDocument(new IDocumentElement[]
