@@ -5,8 +5,19 @@ using MarkdownToPdf.Markdown.Application.Abstractions;
 
 namespace MarkdownToPdf.Markdown;
 
+/// <summary>
+/// Default Markdown-to-<see cref="PdfDocument"/> parser supporting common
+/// block and inline constructs plus library-specific directives.
+/// </summary>
 public sealed class MarkdownDocumentParser : IMarkdownDocumentParser
 {
+    /// <summary>
+    /// Parses Markdown text into a <see cref="PdfDocument"/>.
+    /// </summary>
+    /// <param name="markdown">Markdown source text.</param>
+    /// <param name="theme">Optional theme; when <see langword="null"/>, <see cref="PdfTheme.Default"/> is used.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="markdown"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="markdown"/> produces no document elements.</exception>
     public PdfDocument Parse(string markdown, PdfTheme? theme = null)
     {
         ArgumentNullException.ThrowIfNull(markdown);
@@ -396,6 +407,13 @@ public sealed class MarkdownDocumentParser : IMarkdownDocumentParser
         return trimmed;
     }
 
+    /// <summary>
+    /// Reads Markdown from a stream and parses it into a <see cref="PdfDocument"/>.
+    /// </summary>
+    /// <param name="markdownStream">Readable stream containing Markdown bytes. The stream is left open.</param>
+    /// <param name="theme">Optional theme.</param>
+    /// <param name="encoding">Text encoding (defaults to UTF-8).</param>
+    /// <exception cref="ArgumentNullException"><paramref name="markdownStream"/> is <see langword="null"/>.</exception>
     public PdfDocument Parse(Stream markdownStream, PdfTheme? theme = null, Encoding? encoding = null)
     {
         ArgumentNullException.ThrowIfNull(markdownStream);
@@ -405,6 +423,13 @@ public sealed class MarkdownDocumentParser : IMarkdownDocumentParser
         return Parse(markdown, theme);
     }
 
+    /// <summary>
+    /// Reads a Markdown file and parses it into a <see cref="PdfDocument"/>.
+    /// </summary>
+    /// <param name="path">Non-empty path to a Markdown file.</param>
+    /// <param name="theme">Optional theme.</param>
+    /// <param name="encoding">Text encoding (defaults to UTF-8).</param>
+    /// <exception cref="ArgumentException"><paramref name="path"/> is null or whitespace.</exception>
     public PdfDocument ParseFile(string path, PdfTheme? theme = null, Encoding? encoding = null)
     {
         if (string.IsNullOrWhiteSpace(path))

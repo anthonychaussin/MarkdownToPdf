@@ -1,9 +1,23 @@
 ﻿namespace MarkdownToPdf.Fonts;
 
+/// <summary>
+/// Helpers for measuring text widths against a <see cref="PdfFont"/>.
+/// </summary>
 public static class FontMetrics
 {
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<PdfFont, int[]> AsciiWidthCache = new();
 
+    /// <summary>
+    /// Measures the width of <paramref name="text"/> when drawn with
+    /// <paramref name="font"/> at <paramref name="fontSize"/>.
+    /// </summary>
+    /// <param name="font">Font used for measurement.</param>
+    /// <param name="fontSize">Positive font size in PDF points.</param>
+    /// <param name="text">ASCII text to measure.</param>
+    /// <returns>Width in PDF points.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="font"/> or <paramref name="text"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="fontSize"/> is not positive.</exception>
+    /// <exception cref="NotSupportedException"><paramref name="text"/> contains a non-ASCII or unsupported character.</exception>
     public static double MeasureText(PdfFont font, double fontSize, string text)
     {
         ArgumentNullException.ThrowIfNull(font);

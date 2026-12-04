@@ -3,14 +3,37 @@ using SixLabors.ImageSharp.PixelFormats;
 
 namespace MarkdownToPdf.Core.Document;
 
+/// <summary>
+/// An embedded RGB image element with optional display size in PDF points.
+/// </summary>
 public sealed class PdfImage : IDocumentElement
 {
+    /// <summary>Source pixel width.</summary>
     public int PixelWidth { get; }
+
+    /// <summary>Source pixel height.</summary>
     public int PixelHeight { get; }
+
+    /// <summary>Raw RGB24 pixel buffer (<c>width × height × 3</c> bytes).</summary>
     public byte[] RgbData { get; }
+
+    /// <summary>Display width in PDF points.</summary>
     public double Width { get; }
+
+    /// <summary>Display height in PDF points.</summary>
     public double Height { get; }
 
+    /// <summary>
+    /// Creates an image from a raw RGB24 buffer.
+    /// </summary>
+    /// <param name="pixelWidth">Positive source width in pixels.</param>
+    /// <param name="pixelHeight">Positive source height in pixels.</param>
+    /// <param name="rgbData">RGB24 buffer whose length must equal <c>pixelWidth × pixelHeight × 3</c>.</param>
+    /// <param name="width">Optional display width in PDF points; aspect ratio is preserved when only one dimension is set.</param>
+    /// <param name="height">Optional display height in PDF points.</param>
+    /// <exception cref="ArgumentOutOfRangeException">A dimension is not positive.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="rgbData"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="rgbData"/> length does not match the pixel dimensions.</exception>
     public PdfImage(
         int pixelWidth,
         int pixelHeight,
@@ -47,6 +70,13 @@ public sealed class PdfImage : IDocumentElement
         Height = resolvedHeight;
     }
 
+    /// <summary>
+    /// Loads an image from a file path and optionally sets its display size.
+    /// </summary>
+    /// <param name="path">Non-empty path to an encoded image file.</param>
+    /// <param name="width">Optional display width in PDF points.</param>
+    /// <param name="height">Optional display height in PDF points.</param>
+    /// <exception cref="ArgumentException"><paramref name="path"/> is null or whitespace.</exception>
     public static PdfImage FromFile(string path, double? width = null, double? height = null)
     {
         if (string.IsNullOrWhiteSpace(path))
@@ -58,6 +88,14 @@ public sealed class PdfImage : IDocumentElement
         return FromBytes(encoded, width, height);
     }
 
+    /// <summary>
+    /// Loads an image from encoded bytes and optionally sets its display size.
+    /// </summary>
+    /// <param name="encodedBytes">Non-empty encoded image payload.</param>
+    /// <param name="width">Optional display width in PDF points.</param>
+    /// <param name="height">Optional display height in PDF points.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="encodedBytes"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="encodedBytes"/> is empty.</exception>
     public static PdfImage FromBytes(byte[] encodedBytes, double? width = null, double? height = null)
     {
         ArgumentNullException.ThrowIfNull(encodedBytes);
