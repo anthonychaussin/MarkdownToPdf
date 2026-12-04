@@ -3,20 +3,20 @@ using System.Text;
 
 namespace MarkdownToPdf.Core.Layout;
 
-public static partial class LayoutProfiling
+internal static partial class LayoutProfiling
 {
     private static readonly long[] TickCounters = new long[4];
     private static readonly long[] CallCounters = new long[4];
 
-    public static bool Enabled { get; set; }
+    internal static bool Enabled { get; set; }
 
-    public static void Reset()
+    internal static void Reset()
     {
         Array.Clear(TickCounters);
         Array.Clear(CallCounters);
     }
 
-    public static ScopeToken Scope(LayoutProfilePoint point)
+    internal static ScopeToken Scope(LayoutProfilePoint point)
     {
         if (!Enabled)
         {
@@ -26,7 +26,7 @@ public static partial class LayoutProfiling
         return new ScopeToken((int)point, Stopwatch.GetTimestamp(), enabled: true);
     }
 
-    public static string BuildReport()
+    internal static string BuildReport()
     {
         var totalTicks = TickCounters.Sum();
         var builder = new StringBuilder();

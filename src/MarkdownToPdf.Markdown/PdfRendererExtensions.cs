@@ -156,8 +156,87 @@ public static class PdfRendererExtensions
         PdfTheme? theme = null,
         CancellationToken cancellationToken = default)
     {
-        var pipeline = BuildPipeline(renderer, markdownParser);
-        return Task.Run(() => pipeline.Render(markdown, output, theme), cancellationToken);
+        ArgumentNullException.ThrowIfNull(renderer);
+        ArgumentNullException.ThrowIfNull(markdown);
+        ArgumentNullException.ThrowIfNull(output);
+        ArgumentNullException.ThrowIfNull(markdownParser);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var document = markdownParser.Parse(markdown, theme);
+        return renderer.RenderAsync(document, output, cancellationToken);
+    }
+
+    /// <summary>
+    /// Asynchronously parses Markdown from <paramref name="markdownStream"/> and renders it.
+    /// </summary>
+    public static async Task RenderMarkdownAsync(
+        this PdfRenderer renderer,
+        Stream markdownStream,
+        Stream output,
+        PdfTheme? theme = null,
+        Encoding? encoding = null,
+        CancellationToken cancellationToken = default)
+    {
+        await RenderMarkdownAsync(renderer, markdownStream, output, DefaultParser, theme, encoding, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Asynchronously parses Markdown from <paramref name="markdownStream"/> with a custom parser and renders it.
+    /// </summary>
+    public static async Task RenderMarkdownAsync(
+        this PdfRenderer renderer,
+        Stream markdownStream,
+        Stream output,
+        IMarkdownDocumentParser markdownParser,
+        PdfTheme? theme = null,
+        Encoding? encoding = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(renderer);
+        ArgumentNullException.ThrowIfNull(markdownStream);
+        ArgumentNullException.ThrowIfNull(output);
+        ArgumentNullException.ThrowIfNull(markdownParser);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var document = markdownParser.Parse(markdownStream, theme, encoding);
+        await renderer.RenderAsync(document, output, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Asynchronously reads a Markdown file and renders it.
+    /// </summary>
+    public static Task RenderMarkdownFromFileAsync(
+        this PdfRenderer renderer,
+        string markdownPath,
+        Stream output,
+        PdfTheme? theme = null,
+        Encoding? encoding = null,
+        CancellationToken cancellationToken = default)
+    {
+        return RenderMarkdownFromFileAsync(renderer, markdownPath, output, DefaultParser, theme, encoding, cancellationToken);
+    }
+
+    /// <summary>
+    /// Asynchronously reads a Markdown file with a custom parser and renders it.
+    /// </summary>
+    public static async Task RenderMarkdownFromFileAsync(
+        this PdfRenderer renderer,
+        string markdownPath,
+        Stream output,
+        IMarkdownDocumentParser markdownParser,
+        PdfTheme? theme = null,
+        Encoding? encoding = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(renderer);
+        ArgumentException.ThrowIfNullOrEmpty(markdownPath);
+        ArgumentNullException.ThrowIfNull(output);
+        ArgumentNullException.ThrowIfNull(markdownParser);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var document = markdownParser.ParseFile(markdownPath, theme, encoding);
+        await renderer.RenderAsync(document, output, cancellationToken).ConfigureAwait(false);
     }
 
     private static MarkdownRenderPipeline BuildPipeline(PdfRenderer renderer, IMarkdownDocumentParser markdownParser)

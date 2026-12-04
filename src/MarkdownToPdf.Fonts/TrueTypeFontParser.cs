@@ -70,7 +70,7 @@ internal static class TrueTypeFontParser
         var advanceWidths = ReadAdvanceWidths(data, hmtx, numberOfHMetrics, numGlyphs);
 
         var cmapMap = ReadCmap(data, cmap);
-        var widths = BuildWidths(cmapMap, advanceWidths, unitsPerEm);
+        var (widths, glyphWidths) = BuildWidths(cmapMap, advanceWidths, unitsPerEm);
 
         var italicAngle = 0.0;
         if (post.HasValue)
@@ -92,35 +92,34 @@ internal static class TrueTypeFontParser
             yMax,
             italicAngle,
             widths,
+            cmapMap,
+            glyphWidths,
             data);
     }
 
-    private static Dictionary<int, int> BuildWidths(
+    private static (Dictionary<int, int> CodePointWidths, Dictionary<int, int> GlyphWidths) BuildWidths(
         Dictionary<int, int> cmap,
         List<ushort> advanceWidths,
         int unitsPerEm)
     {
-        var widths = new Dictionary<int, int>();
+        var widths = new Dictionary<int, int>(cmap.Count);
+        var glyphWidths = new Dictionary<int, int>();
         if (advanceWidths.Count == 0)
         {
-            return widths;
+            return (widths, glyphWidths);
         }
 
-        for (var code = 32; code <= 126; code++)
+        foreach (var (code, glyphIndex) in cmap)
         {
-            if (!cmap.TryGetValue(code, out var glyphIndex))
-            {
-                continue;
-            }
-
-            var width = glyphIndex < advanceWidths.Count
+            var advance = glyphIndex < advanceWidths.Count
                 ? advanceWidths[glyphIndex]
                 : advanceWidths[^1];
-
-            widths[code] = (int)Math.Round(width * 1000.0 / unitsPerEm);
+            var scaled = (int)Math.Round(advance * 1000.0 / unitsPerEm);
+            widths[code] = scaled;
+            glyphWidths[glyphIndex] = scaled;
         }
 
-        return widths;
+        return (widths, glyphWidths);
     }
 
     private static List<ushort> ReadAdvanceWidths(byte[] data, TableRecord hmtxTable, ushort numberOfHMetrics, ushort numGlyphs)
@@ -244,8 +243,6 @@ internal static class TrueTypeFontParser
         }
 
         var map = new Dictionary<int, int>();
-        const int minCode = 32;
-        const int maxCode = 126;
 
         for (var i = 0; i < segCount; i++)
         {
@@ -254,18 +251,10 @@ internal static class TrueTypeFontParser
             var idDelta = ReadInt16At(data, (uint)(idDeltaOffset + i * 2));
             var idRangeOffset = ReadUInt16At(data, (uint)(idRangeOffsetOffset + i * 2));
 
-            var endCodeInt = endCode;
-            var startCodeInt = startCode;
+            var endCodeInt = (int)endCode;
+            var startCodeInt = (int)startCode;
 
-            if (endCodeInt < minCode || startCodeInt > maxCode)
-            {
-                continue;
-            }
-
-            var from = Math.Max((int)startCodeInt, minCode);
-            var to = Math.Min((int)endCodeInt, maxCode);
-
-            for (var code = from; code <= to; code++)
+            for (var code = startCodeInt; code <= endCodeInt; code++)
             {
                 if (code == 0xFFFF)
                 {
@@ -293,7 +282,10 @@ internal static class TrueTypeFontParser
                     }
                 }
 
-                map[code] = glyphIndex;
+                if (glyphIndex != 0)
+                {
+                    map[code] = glyphIndex;
+                }
             }
         }
 
@@ -339,18 +331,51 @@ internal static class TrueTypeFontParser
                         throw new InvalidDataException("Invalid TrueType font: UTF-16 name string length is odd.");
                     }
 
-                    return Encoding.BigEndianUnicode.GetString(data.AsSpan(stringPos, length)).Replace(" ", string.Empty);
+                    return SanitizePostScriptName(
+                        Encoding.BigEndianUnicode.GetString(data.AsSpan(stringPos, length)));
                 }
 
                 if (platformId == 1)
                 {
-                    return Encoding.ASCII.GetString(data.AsSpan(stringPos, length)).Replace(" ", string.Empty);
+                    return SanitizePostScriptName(
+                        Encoding.ASCII.GetString(data.AsSpan(stringPos, length)));
                 }
             }
         }
 
         var fallback = $"TTF{Guid.NewGuid():N}";
         return fallback;
+    }
+
+    /// <summary>
+    /// Keeps only printable ASCII suitable for a PDF name token and strips spaces.
+    /// Characters that would break PDF syntax are removed here; the writer also
+    /// hex-escapes remaining edge cases as a second line of defense.
+    /// </summary>
+    private static string SanitizePostScriptName(string rawName)
+    {
+        if (string.IsNullOrEmpty(rawName))
+        {
+            return $"TTF{Guid.NewGuid():N}";
+        }
+
+        Span<char> buffer = stackalloc char[rawName.Length];
+        var length = 0;
+        foreach (var ch in rawName)
+        {
+            if (ch is ' ' or '\t' or '\r' or '\n')
+            {
+                continue;
+            }
+
+            if (ch is >= '!' and <= '~'
+                && ch is not ('#' or '/' or '(' or ')' or '<' or '>' or '[' or ']' or '{' or '}' or '%'))
+            {
+                buffer[length++] = ch;
+            }
+        }
+
+        return length == 0 ? $"TTF{Guid.NewGuid():N}" : new string(buffer[..length]);
     }
 
     private static TableRecord RequireTable(IReadOnlyDictionary<string, TableRecord> tables, string tag)

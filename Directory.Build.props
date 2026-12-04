@@ -4,6 +4,8 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
+    <!-- Libraries multi-target LTS (.NET 8) + current STS (.NET 11). -->
+    <MarkdownToPdfTargetFrameworks>net8.0;net11.0</MarkdownToPdfTargetFrameworks>
   </PropertyGroup>
 
   <!--
@@ -26,12 +28,6 @@
     <IncludeSymbols>true</IncludeSymbols>
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <!--
-      Suppress CS1591 (missing XML comment on publicly visible type) until
-      every public API has a doc comment; individual members remain free to
-      add them progressively without breaking the warnings-as-errors build.
-    -->
-    <NoWarn>$(NoWarn);CS1591</NoWarn>
     <!-- Opt-in: libraries that should produce a .nupkg flip this to true. -->
     <IsPackable>false</IsPackable>
   </PropertyGroup>

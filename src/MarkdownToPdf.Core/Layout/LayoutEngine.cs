@@ -20,14 +20,16 @@ internal sealed class LayoutEngine : IDocumentLayoutEngine
         ];
     }
 
-    public LayoutDocument Layout(PdfDocument document)
+    public LayoutDocument Layout(PdfDocument document, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(document);
+        cancellationToken.ThrowIfCancellationRequested();
 
         var context = new LayoutContext(document.Theme);
         var componentsCount = _components.Count;
         foreach (var element in document.Elements)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (element is not Table)
             {
                 continue;
@@ -44,6 +46,7 @@ internal sealed class LayoutEngine : IDocumentLayoutEngine
 
         foreach (var element in document.Elements)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var handled = false;
             for (var i = 0; i < componentsCount; i++)
             {

@@ -3,7 +3,7 @@
 [![NuGet](https://img.shields.io/nuget/v/MdToPdf.svg)](https://www.nuget.org/packages/MdToPdf)
 [![NuGet Downloads](https://img.shields.io/nuget/dt/MdToPdf.svg)](https://www.nuget.org/packages/MdToPdf)
 [![.NET 8](https://img.shields.io/badge/.NET-8.0-512BD4)](https://dotnet.microsoft.com/en-us/download/dotnet/8.0)
-[![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4)](https://dotnet.microsoft.com/en-us/download/dotnet/10.0)
+[![.NET 11](https://img.shields.io/badge/.NET-11.0-512BD4)](https://dotnet.microsoft.com/en-us/download/dotnet/11.0)
 
 A lightweight library for rendering structured documents (including Markdown) to PDF.
 
@@ -23,7 +23,7 @@ dotnet add package MdToPdf
 | `MarkdownToPdf.Fonts.dll` | `src/MarkdownToPdf.Fonts` |
 | `MarkdownToPdf.Markdown.dll` | `src/MarkdownToPdf.Markdown` |
 
-Target frameworks: `net8.0` and `net10.0`.
+Target frameworks: `net8.0` and `net11.0`.
 
 ## Quick start
 
@@ -49,6 +49,21 @@ renderer.Render(
     output);
 ```
 
+Unicode text requires an embedded TrueType theme (standard Helvetica/Courier stay ASCII-only):
+
+```csharp
+var theme = PdfTheme.FromTrueTypeFile("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf");
+renderer.RenderMarkdown("Café — naïve résumé", output, theme);
+```
+
+Markdown images (`![alt](path.png)`) are supported; relative paths resolve against the Markdown file directory when using `ParseFile` / `RenderMarkdownFromFile`.
+
+## Notes
+
+- Image decode uses **StbImageSharp** (MIT) — no Six Labors license.
+- `RenderAsync` observes cancellation during layout and page builds (CPU-bound, no fake `Task.Run`).
+- Embedded TTF faces use Identity-H CID fonts for Unicode BMP glyphs present in the font cmap.
+
 ## License
 
-MIT. See [`LICENSE`](LICENSE) (if present) or the `LICENSE` field in each package.
+MIT. See [`LICENSE.txt`](LICENSE.txt).
