@@ -40,11 +40,6 @@ public sealed class PdfRenderer
     /// Renders <paramref name="document"/> as a PDF directly to <paramref name="output"/>
     /// using default renderer options.
     /// </summary>
-    /// <param name="document">The document to render. Must not be <see langword="null"/>.</param>
-    /// <param name="output">A writable stream that will receive the PDF bytes. The
-    /// caller owns the stream and is responsible for flushing/disposing it.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="document"/> or <paramref name="output"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentException"><paramref name="output"/> is not writable.</exception>
     public void Render(PdfDocument document, Stream output)
     {
         Render(document, output, options: null);
@@ -53,12 +48,6 @@ public sealed class PdfRenderer
     /// <summary>
     /// Renders <paramref name="document"/> as a PDF directly to <paramref name="output"/>.
     /// </summary>
-    /// <param name="document">The document to render. Must not be <see langword="null"/>.</param>
-    /// <param name="output">A writable stream that will receive the PDF bytes.</param>
-    /// <param name="options">Optional renderer options (PDF/A conformance, output intent, ...).
-    /// When <see langword="null"/>, defaults are used.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="document"/> or <paramref name="output"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentException"><paramref name="output"/> is not writable.</exception>
     public void Render(PdfDocument document, Stream output, PdfRendererOptions? options)
     {
         ArgumentNullException.ThrowIfNull(document);
@@ -72,10 +61,6 @@ public sealed class PdfRenderer
     /// Renders <paramref name="document"/> to the file located at <paramref name="filePath"/>.
     /// Any existing file at that location is overwritten.
     /// </summary>
-    /// <param name="document">The document to render.</param>
-    /// <param name="filePath">Destination file path. Must not be <see langword="null"/> or empty.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="document"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentException"><paramref name="filePath"/> is <see langword="null"/> or empty.</exception>
     public void Render(PdfDocument document, string filePath)
     {
         Render(document, filePath, options: null);
@@ -85,11 +70,6 @@ public sealed class PdfRenderer
     /// Renders <paramref name="document"/> to the file located at <paramref name="filePath"/>
     /// with the supplied renderer options.
     /// </summary>
-    /// <param name="document">The document to render.</param>
-    /// <param name="filePath">Destination file path.</param>
-    /// <param name="options">Optional renderer options.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="document"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentException"><paramref name="filePath"/> is <see langword="null"/> or empty.</exception>
     public void Render(PdfDocument document, string filePath, PdfRendererOptions? options)
     {
         ArgumentNullException.ThrowIfNull(document);
@@ -104,14 +84,9 @@ public sealed class PdfRenderer
     /// using default renderer options.
     /// </summary>
     /// <remarks>
-    /// Current implementation offloads the synchronous render pipeline via
-    /// <see cref="Task.Run(System.Action, CancellationToken)"/>. Cancellation is observed
-    /// at start and before the offloaded work begins, not mid-layout.
+    /// Observes <paramref name="cancellationToken"/> during layout and page content
+    /// generation. Work is CPU-bound and runs on the calling context (no thread-pool hop).
     /// </remarks>
-    /// <param name="document">The document to render.</param>
-    /// <param name="output">A writable destination stream.</param>
-    /// <param name="cancellationToken">Token used to observe cancellation.</param>
-    /// <returns>A task that completes once the PDF has been fully written.</returns>
     public Task RenderAsync(PdfDocument document, Stream output, CancellationToken cancellationToken = default)
     {
         return RenderAsync(document, output, options: null, cancellationToken);
@@ -120,13 +95,6 @@ public sealed class PdfRenderer
     /// <summary>
     /// Asynchronously renders <paramref name="document"/> to <paramref name="output"/>.
     /// </summary>
-    /// <param name="document">The document to render.</param>
-    /// <param name="output">A writable destination stream.</param>
-    /// <param name="options">Optional renderer options.</param>
-    /// <param name="cancellationToken">Token used to observe cancellation.</param>
-    /// <returns>A task that completes once the PDF has been fully written.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="document"/> or <paramref name="output"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentException"><paramref name="output"/> is not writable.</exception>
     public Task RenderAsync(
         PdfDocument document,
         Stream output,
@@ -136,24 +104,13 @@ public sealed class PdfRenderer
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(output);
         EnsureWritableStream(output);
-        cancellationToken.ThrowIfCancellationRequested();
-
-        return Task.Run(
-            () =>
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                _pipeline.Render(document, output, options);
-            },
-            cancellationToken);
+        return _pipeline.RenderAsync(document, output, options, cancellationToken);
     }
 
     /// <summary>
     /// Asynchronously renders <paramref name="document"/> to the file located at
     /// <paramref name="filePath"/> using default renderer options.
     /// </summary>
-    /// <param name="document">The document to render.</param>
-    /// <param name="filePath">Destination file path.</param>
-    /// <param name="cancellationToken">Token used to observe cancellation.</param>
     public Task RenderAsync(PdfDocument document, string filePath, CancellationToken cancellationToken = default)
     {
         return RenderAsync(document, filePath, options: null, cancellationToken);
@@ -163,11 +120,7 @@ public sealed class PdfRenderer
     /// Asynchronously renders <paramref name="document"/> to the file located at
     /// <paramref name="filePath"/>.
     /// </summary>
-    /// <param name="document">The document to render.</param>
-    /// <param name="filePath">Destination file path.</param>
-    /// <param name="options">Optional renderer options.</param>
-    /// <param name="cancellationToken">Token used to observe cancellation.</param>
-    public Task RenderAsync(
+    public async Task RenderAsync(
         PdfDocument document,
         string filePath,
         PdfRendererOptions? options,
@@ -177,14 +130,9 @@ public sealed class PdfRenderer
         ArgumentException.ThrowIfNullOrEmpty(filePath);
         cancellationToken.ThrowIfCancellationRequested();
 
-        return Task.Run(
-            () =>
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                using var stream = CreateFileStream(filePath, useAsync: false);
-                _pipeline.Render(document, stream, options);
-            },
-            cancellationToken);
+        await using var stream = CreateFileStream(filePath, useAsync: true);
+        await _pipeline.RenderAsync(document, stream, options, cancellationToken).ConfigureAwait(false);
+        await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
     }
 
     private static FileStream CreateFileStream(string filePath, bool useAsync)

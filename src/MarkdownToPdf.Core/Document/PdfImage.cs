@@ -1,5 +1,4 @@
-﻿using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.PixelFormats;
+﻿using StbImageSharp;
 
 namespace MarkdownToPdf.Core.Document;
 
@@ -89,7 +88,8 @@ public sealed class PdfImage : IDocumentElement
     }
 
     /// <summary>
-    /// Loads an image from encoded bytes and optionally sets its display size.
+    /// Loads an image from encoded bytes (PNG, JPEG, BMP, TGA, … via StbImageSharp)
+    /// and optionally sets its display size.
     /// </summary>
     /// <param name="encodedBytes">Non-empty encoded image payload.</param>
     /// <param name="width">Optional display width in PDF points.</param>
@@ -104,11 +104,17 @@ public sealed class PdfImage : IDocumentElement
             throw new ArgumentException("Encoded image bytes must be non-empty.", nameof(encodedBytes));
         }
 
-        using var image = Image.Load<Rgb24>(encodedBytes);
-        var rgbData = new byte[checked(image.Width * image.Height * 3)];
-        image.CopyPixelDataTo(rgbData);
+        ImageResult image;
+        try
+        {
+            image = ImageResult.FromMemory(encodedBytes, ColorComponents.RedGreenBlue);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            throw new InvalidDataException("Unable to decode image bytes.", ex);
+        }
 
-        return new PdfImage(image.Width, image.Height, rgbData, width, height);
+        return new PdfImage(image.Width, image.Height, image.Data, width, height);
     }
 
     private static (double Width, double Height) ResolveDimensions(

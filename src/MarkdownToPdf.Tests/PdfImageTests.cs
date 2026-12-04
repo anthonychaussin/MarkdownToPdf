@@ -1,12 +1,20 @@
 ﻿using MarkdownToPdf.Core.Document;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.Formats.Png;
-using SixLabors.ImageSharp.PixelFormats;
 
 namespace MarkdownToPdf.Tests;
 
 public sealed class PdfImageTests
 {
+    // 1x1 red PNG (RGB)
+    private static readonly byte[] RedPng =
+    [
+        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D,
+        0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+        0x08, 0x02, 0x00, 0x00, 0x00, 0x90, 0x77, 0x53, 0xDE, 0x00, 0x00, 0x00,
+        0x0C, 0x49, 0x44, 0x41, 0x54, 0x78, 0xDA, 0x63, 0xF8, 0xCF, 0xC0, 0x00,
+        0x00, 0x03, 0x01, 0x01, 0x00, 0xF7, 0x03, 0x41, 0x43, 0x00, 0x00, 0x00,
+        0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82
+    ];
+
     [Fact]
     public void Constructor_Validates_Rgb_Length()
     {
@@ -17,12 +25,7 @@ public sealed class PdfImageTests
     [Fact]
     public void FromBytes_Creates_Image_With_Default_Size()
     {
-        using var source = new Image<Rgb24>(1, 1);
-        source[0, 0] = new Rgb24(255, 0, 0);
-        using var stream = new MemoryStream();
-        source.Save(stream, new PngEncoder());
-
-        var image = PdfImage.FromBytes(stream.ToArray());
+        var image = PdfImage.FromBytes(RedPng);
 
         Assert.Equal(1, image.PixelWidth);
         Assert.Equal(1, image.PixelHeight);

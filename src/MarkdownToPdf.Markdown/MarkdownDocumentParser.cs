@@ -20,6 +20,15 @@ public sealed class MarkdownDocumentParser : IMarkdownDocumentParser
     /// <exception cref="ArgumentException"><paramref name="markdown"/> produces no document elements.</exception>
     public PdfDocument Parse(string markdown, PdfTheme? theme = null)
     {
+        return Parse(markdown, theme, imageBasePath: null);
+    }
+
+    /// <summary>
+    /// Parses Markdown and resolves relative <c>![…](…)</c> image paths against
+    /// <paramref name="imageBasePath"/> when provided.
+    /// </summary>
+    public PdfDocument Parse(string markdown, PdfTheme? theme, string? imageBasePath)
+    {
         ArgumentNullException.ThrowIfNull(markdown);
 
         var elements = new List<IDocumentElement>();
@@ -36,6 +45,13 @@ public sealed class MarkdownDocumentParser : IMarkdownDocumentParser
             var line = lines[index];
             if (string.IsNullOrWhiteSpace(line))
             {
+                index++;
+                continue;
+            }
+
+            if (MarkdownImageParser.TryCreateImageElement(line, imageBasePath, out var imageElement))
+            {
+                elements.Add(imageElement);
                 index++;
                 continue;
             }
@@ -259,7 +275,15 @@ public sealed class MarkdownDocumentParser : IMarkdownDocumentParser
             {
                 var paragraphText = BuildParagraphText(paragraphLines, hardBreaks);
                 var alignment = pendingParagraphAlignment ?? ParagraphAlignment.Left;
-                elements.Add(new Paragraph(InlineMarkdownParser.Parse(paragraphText), alignment));
+                if (MarkdownImageParser.ContainsInlineImage(paragraphText))
+                {
+                    MarkdownImageParser.AppendParagraphSegments(paragraphText, alignment, imageBasePath, elements);
+                }
+                else
+                {
+                    elements.Add(new Paragraph(InlineMarkdownParser.Parse(paragraphText), alignment));
+                }
+
                 pendingParagraphAlignment = null;
             }
         }
@@ -382,7 +406,8 @@ public sealed class MarkdownDocumentParser : IMarkdownDocumentParser
                || MarkdownDirectiveParser.TryParseTableDirective(line, out _, out _, out _, out _)
                || IsCodeFence(line)
                || MarkdownDirectiveParser.TryParseQrCodeLine(line, theme, out _)
-               || MarkdownDirectiveParser.TryParseBarcodeLine(line, out _);
+               || MarkdownDirectiveParser.TryParseBarcodeLine(line, out _)
+               || MarkdownImageParser.IsWholeLineImage(line);
     }
 
     private static bool IsBlockQuote(string line)
@@ -437,8 +462,10 @@ public sealed class MarkdownDocumentParser : IMarkdownDocumentParser
             throw new ArgumentException("Markdown path must be non-empty.", nameof(path));
         }
 
+        var basePath = Path.GetDirectoryName(Path.GetFullPath(path));
         using var stream = File.OpenRead(path);
-        return Parse(stream, theme, encoding);
+        using var reader = new StreamReader(stream, encoding ?? Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+        return Parse(reader.ReadToEnd(), theme, basePath);
     }
 
     private static string JoinWithSpaces(string first, List<string> continuation)

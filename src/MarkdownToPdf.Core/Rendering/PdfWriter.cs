@@ -19,11 +19,17 @@ internal sealed partial class PdfWriter : IPdfDocumentWriter
     private static readonly byte[] PdfBinaryMarker = [0x25, 0xE2, 0xE3, 0xCF, 0xD3, 0x0A];
     private static readonly byte[] PdfHeaderBytes = "%PDF-1.4\n"u8.ToArray();
 
-    public void Write(LayoutDocument document, PdfTheme theme, Stream output, PdfRendererOptions? options)
+    public void Write(
+        LayoutDocument document,
+        PdfTheme theme,
+        Stream output,
+        PdfRendererOptions? options,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(theme);
         ArgumentNullException.ThrowIfNull(output);
+        cancellationToken.ThrowIfCancellationRequested();
 
         var pdfAConformance = options?.PdfAConformance;
         var pdfAOutputIntent = options?.PdfAOutputIntent;
@@ -112,10 +118,14 @@ internal sealed partial class PdfWriter : IPdfDocumentWriter
 
             if (pageCount > 1)
             {
-                Parallel.For(0, pageCount, i =>
-                {
-                    contentStreamBuffers[i] = BuildContentStream(document.Pages[i], fontResources, pageImageResources[i]);
-                });
+                Parallel.For(
+                    0,
+                    pageCount,
+                    new ParallelOptions { CancellationToken = cancellationToken },
+                    i =>
+                    {
+                        contentStreamBuffers[i] = BuildContentStream(document.Pages[i], fontResources, pageImageResources[i]);
+                    });
             }
             else
             {
@@ -207,8 +217,8 @@ internal sealed partial class PdfWriter : IPdfDocumentWriter
         if (font.Kind == PdfFontKind.Standard)
         {
             var id = nextId++;
-            resources[style] = new FontResource(resourceName, id);
-            infos[index++] = new FontWriteInfo(resourceName, font, null, null, id);
+            resources[style] = new FontResource(resourceName, id, UseCidEncoding: false, TrueTypeData: null);
+            infos[index++] = new FontWriteInfo(resourceName, font, null, null, id, null, null);
             return;
         }
 
@@ -219,9 +229,11 @@ internal sealed partial class PdfWriter : IPdfDocumentWriter
 
         var fontFileId = nextId++;
         var descriptorId = nextId++;
-        var objectId = nextId++;
-        resources[style] = new FontResource(resourceName, objectId);
-        infos[index++] = new FontWriteInfo(resourceName, font, fontFileId, descriptorId, objectId);
+        var cidFontId = nextId++;
+        var toUnicodeId = nextId++;
+        var type0Id = nextId++;
+        resources[style] = new FontResource(resourceName, type0Id, UseCidEncoding: true, font.TrueTypeData);
+        infos[index++] = new FontWriteInfo(resourceName, font, fontFileId, descriptorId, type0Id, cidFontId, toUnicodeId);
     }
 
     private static Dictionary<LayoutImage, ImageResource>[] AssignImageResourceIds(
@@ -314,6 +326,8 @@ internal sealed partial class PdfWriter : IPdfDocumentWriter
         }
 
         var data = info.Font.TrueTypeData!;
+        var cidFontId = info.CidFontObjectId!.Value;
+        var toUnicodeId = info.ToUnicodeObjectId!.Value;
 
         offsets[info.FontFileId!.Value] = position;
         WriteStreamObject(output, ref position, info.FontFileId.Value, data.FontFile, data.FontFile.Length, null);
@@ -353,20 +367,45 @@ internal sealed partial class PdfWriter : IPdfDocumentWriter
             }
         }
 
-        offsets[info.FontObjectId] = position;
+        offsets[cidFontId] = position;
         {
-            // Manual try/finally instead of `using var` because we need to pass
-            // `obj` by ref to AppendWidths (a using-declared variable is readonly).
-            var obj = new PooledByteBuilder(512);
+            var cid = new PooledByteBuilder(512 + data.GlyphWidths.Count * 12);
             try
             {
-                obj.AppendAscii("<< /Type /Font /Subtype /TrueType /BaseFont /"u8);
+                cid.AppendAscii("<< /Type /Font /Subtype /CIDFontType2 /BaseFont /"u8);
+                AppendPdfName(ref cid, data.PostScriptName);
+                cid.AppendAscii(" /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >>"u8);
+                cid.AppendAscii(" /FontDescriptor "u8);
+                cid.AppendInt(info.FontDescriptorId.Value);
+                cid.AppendAscii(" 0 R /DW 1000 /W ["u8);
+                AppendCidWidths(ref cid, data.GlyphWidths);
+                cid.AppendAscii("] /CIDToGIDMap /Identity >>"u8);
+                WritePooledObject(output, ref position, cidFontId, cid.Detach());
+            }
+            finally
+            {
+                cid.Dispose();
+            }
+        }
+
+        offsets[toUnicodeId] = position;
+        {
+            var cmap = BuildToUnicodeCMap(data.GlyphIds);
+            WriteStreamObject(output, ref position, toUnicodeId, cmap, cmap.Length, null);
+        }
+
+        offsets[info.FontObjectId] = position;
+        {
+            var obj = new PooledByteBuilder(192);
+            try
+            {
+                obj.AppendAscii("<< /Type /Font /Subtype /Type0 /BaseFont /"u8);
                 AppendPdfName(ref obj, data.PostScriptName);
-                obj.AppendAscii(" /FirstChar 32 /LastChar 126 /Widths ["u8);
-                AppendWidths(ref obj, data.Widths);
-                obj.AppendAscii("] /FontDescriptor "u8);
-                obj.AppendInt(info.FontDescriptorId.Value);
-                obj.AppendAscii(" 0 R /Encoding /WinAnsiEncoding >>"u8);
+                obj.AppendAscii(" /Encoding /Identity-H /DescendantFonts ["u8);
+                obj.AppendInt(cidFontId);
+                obj.AppendAscii(" 0 R] /ToUnicode "u8);
+                obj.AppendInt(toUnicodeId);
+                obj.AppendAscii(" 0 R >>"u8);
                 WritePooledObject(output, ref position, info.FontObjectId, obj.Detach());
             }
             finally
@@ -376,16 +415,59 @@ internal sealed partial class PdfWriter : IPdfDocumentWriter
         }
     }
 
-    private static void AppendWidths(scoped ref PooledByteBuilder writer, IReadOnlyDictionary<int, int> widths)
+    private static void AppendCidWidths(scoped ref PooledByteBuilder writer, IReadOnlyDictionary<int, int> glyphWidths)
     {
-        for (var code = 32; code <= 126; code++)
+        foreach (var glyphId in glyphWidths.Keys.Order())
         {
-            writer.AppendInt(widths.GetValueOrDefault(code));
-            if (code < 126)
-            {
-                writer.AppendByte((byte)' ');
-            }
+            writer.AppendInt(glyphId);
+            writer.AppendAscii(" ["u8);
+            writer.AppendInt(glyphWidths[glyphId]);
+            writer.AppendAscii("] "u8);
         }
+    }
+
+    private static byte[] BuildToUnicodeCMap(IReadOnlyDictionary<int, int> glyphIds)
+    {
+        // Invert codePoint -> glyphId for the bfchar table (glyphId -> codePoint).
+        var pairs = new List<(int GlyphId, int CodePoint)>(glyphIds.Count);
+        foreach (var (codePoint, glyphId) in glyphIds)
+        {
+            pairs.Add((glyphId, codePoint));
+        }
+
+        pairs.Sort(static (a, b) => a.GlyphId.CompareTo(b.GlyphId));
+
+        var builder = new StringBuilder(256 + pairs.Count * 20);
+        builder.Append("/CIDInit /ProcSet findresource begin\n");
+        builder.Append("12 dict begin\n");
+        builder.Append("begincmap\n");
+        builder.Append("/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n");
+        builder.Append("/CMapName /Adobe-Identity-UCS def\n");
+        builder.Append("/CMapType 2 def\n");
+        builder.Append("1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n");
+
+        const int maxPerBlock = 100;
+        for (var offset = 0; offset < pairs.Count; offset += maxPerBlock)
+        {
+            var count = Math.Min(maxPerBlock, pairs.Count - offset);
+            builder.Append(count).Append(" beginbfchar\n");
+            for (var i = 0; i < count; i++)
+            {
+                var (glyphId, codePoint) = pairs[offset + i];
+                builder.Append('<')
+                    .Append(glyphId.ToString("X4"))
+                    .Append("> <")
+                    .Append(codePoint.ToString("X4"))
+                    .Append(">\n");
+            }
+
+            builder.Append("endbfchar\n");
+        }
+
+        builder.Append("endcmap\n");
+        builder.Append("CMapName currentdict /CMap defineresource pop\n");
+        builder.Append("end\nend\n");
+        return Encoding.ASCII.GetBytes(builder.ToString());
     }
 
     private static void WritePdfAObjects(
@@ -674,18 +756,32 @@ internal sealed partial class PdfWriter : IPdfDocumentWriter
                 switch (item)
                 {
                     case LayoutText text:
+                    {
+                        var font = fontResources[text.Style];
                         writer.AppendAscii("BT /"u8);
-                        writer.AppendAscii(fontResources[text.Style].ResourceName);
+                        writer.AppendAscii(font.ResourceName);
                         writer.AppendByte((byte)' ');
                         writer.AppendDouble(text.FontSize);
                         writer.AppendAscii(" Tf "u8);
                         writer.AppendDouble(text.X);
                         writer.AppendByte((byte)' ');
                         writer.AppendDouble(text.Y);
-                        writer.AppendAscii(" Td ("u8);
-                        AppendEscapedText(ref writer, text.Text);
-                        writer.AppendAscii(") Tj ET\n"u8);
+                        writer.AppendAscii(" Td "u8);
+                        if (font.UseCidEncoding)
+                        {
+                            writer.AppendByte((byte)'<');
+                            AppendCidHexText(ref writer, text.Text, font.TrueTypeData!);
+                            writer.AppendAscii("> Tj ET\n"u8);
+                        }
+                        else
+                        {
+                            writer.AppendByte((byte)'(');
+                            AppendEscapedText(ref writer, text.Text);
+                            writer.AppendAscii(") Tj ET\n"u8);
+                        }
+
                         break;
+                    }
                     case LayoutRule rule:
                         writer.AppendDouble(rule.Thickness);
                         writer.AppendAscii(" w "u8);
@@ -770,6 +866,32 @@ internal sealed partial class PdfWriter : IPdfDocumentWriter
         finally
         {
             writer.Dispose();
+        }
+    }
+
+    private static void AppendCidHexText(scoped ref PooledByteBuilder writer, string text, TrueTypeFontData fontData)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+
+        for (var i = 0; i < text.Length; i++)
+        {
+            var ch = text[i];
+            if (char.IsSurrogate(ch))
+            {
+                throw new NotSupportedException(
+                    "Characters outside the Unicode BMP are not supported by the embedded TrueType cmap.");
+            }
+
+            if (!fontData.GlyphIds.TryGetValue(ch, out var glyphId))
+            {
+                throw new NotSupportedException(
+                    $"Font '{fontData.PostScriptName}' does not support character '{ch}' (U+{(int)ch:X4}).");
+            }
+
+            writer.AppendByte(ToHexNibble(glyphId >> 12));
+            writer.AppendByte(ToHexNibble((glyphId >> 8) & 0xF));
+            writer.AppendByte(ToHexNibble((glyphId >> 4) & 0xF));
+            writer.AppendByte(ToHexNibble(glyphId & 0xF));
         }
     }
 

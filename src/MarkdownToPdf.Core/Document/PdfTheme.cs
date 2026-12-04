@@ -18,6 +18,8 @@ public sealed class PdfTheme(
     double heading2Size = 18,
     double heading3Size = 14,
     double heading4Size = 13,
+    double heading5Size = 12,
+    double heading6Size = 11,
     double blockSpacing = 8)
 {
     /// <summary>Page size used for layout.</summary>
@@ -50,8 +52,14 @@ public sealed class PdfTheme(
     /// <summary>Heading level 3 size in PDF points.</summary>
     public double Heading3Size { get; } = RequirePositive(heading3Size, nameof(heading3Size));
 
-    /// <summary>Heading level 4 (and deeper) size in PDF points.</summary>
+    /// <summary>Heading level 4 size in PDF points.</summary>
     public double Heading4Size { get; } = RequirePositive(heading4Size, nameof(heading4Size));
+
+    /// <summary>Heading level 5 size in PDF points.</summary>
+    public double Heading5Size { get; } = RequirePositive(heading5Size, nameof(heading5Size));
+
+    /// <summary>Heading level 6 size in PDF points.</summary>
+    public double Heading6Size { get; } = RequirePositive(heading6Size, nameof(heading6Size));
 
     /// <summary>Vertical spacing inserted between block elements, in PDF points.</summary>
     public double BlockSpacing { get; } = RequireNonNegative(blockSpacing, nameof(blockSpacing));
@@ -73,15 +81,6 @@ public sealed class PdfTheme(
     /// <summary>
     /// Creates a theme that uses the same TrueType file for every style.
     /// </summary>
-    /// <param name="fontPath">Path to a TrueType font file.</param>
-    /// <param name="pageSize">Optional page size (defaults to A4).</param>
-    /// <param name="pageMargins">Optional margins (defaults to 72 pt).</param>
-    /// <param name="bodyFontSize">Body text size in PDF points.</param>
-    /// <param name="heading1Size">Heading 1 size in PDF points.</param>
-    /// <param name="heading2Size">Heading 2 size in PDF points.</param>
-    /// <param name="heading3Size">Heading 3 size in PDF points.</param>
-    /// <param name="heading4Size">Heading 4 size in PDF points.</param>
-    /// <param name="blockSpacing">Block spacing in PDF points.</param>
     public static PdfTheme FromTrueTypeFile(
         string fontPath,
         PdfPageSize? pageSize = null,
@@ -91,6 +90,8 @@ public sealed class PdfTheme(
         double heading2Size = 18,
         double heading3Size = 14,
         double heading4Size = 13,
+        double heading5Size = 12,
+        double heading6Size = 11,
         double blockSpacing = 8)
     {
         var font = PdfFont.FromTrueTypeFile(fontPath);
@@ -106,24 +107,14 @@ public sealed class PdfTheme(
             heading2Size,
             heading3Size,
             heading4Size,
+            heading5Size,
+            heading6Size,
             blockSpacing);
     }
 
     /// <summary>
     /// Creates a theme from distinct TrueType files for each style.
     /// </summary>
-    /// <param name="regularPath">Path to the regular TrueType font.</param>
-    /// <param name="boldPath">Path to the bold TrueType font.</param>
-    /// <param name="italicPath">Path to the italic TrueType font.</param>
-    /// <param name="monospacePath">Path to the monospace TrueType font.</param>
-    /// <param name="pageSize">Optional page size (defaults to A4).</param>
-    /// <param name="pageMargins">Optional margins (defaults to 72 pt).</param>
-    /// <param name="bodyFontSize">Body text size in PDF points.</param>
-    /// <param name="heading1Size">Heading 1 size in PDF points.</param>
-    /// <param name="heading2Size">Heading 2 size in PDF points.</param>
-    /// <param name="heading3Size">Heading 3 size in PDF points.</param>
-    /// <param name="heading4Size">Heading 4 size in PDF points.</param>
-    /// <param name="blockSpacing">Block spacing in PDF points.</param>
     public static PdfTheme FromTrueTypeFiles(
         string regularPath,
         string boldPath,
@@ -136,6 +127,8 @@ public sealed class PdfTheme(
         double heading2Size = 18,
         double heading3Size = 14,
         double heading4Size = 13,
+        double heading5Size = 12,
+        double heading6Size = 11,
         double blockSpacing = 8)
     {
         return new PdfTheme(
@@ -150,6 +143,8 @@ public sealed class PdfTheme(
             heading2Size,
             heading3Size,
             heading4Size,
+            heading5Size,
+            heading6Size,
             blockSpacing);
     }
 

@@ -492,8 +492,8 @@ internal sealed partial class TextLayoutComponent : ILayoutComponent
             2 => theme.Heading2Size,
             3 => theme.Heading3Size,
             4 => theme.Heading4Size,
-            5 => theme.Heading4Size,
-            6 => theme.Heading4Size,
+            5 => theme.Heading5Size,
+            6 => theme.Heading6Size,
             _ => throw new ArgumentOutOfRangeException(nameof(level), "Heading level must be between 1 and 6.")
         };
 
