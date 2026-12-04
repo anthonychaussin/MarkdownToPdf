@@ -6,14 +6,6 @@
     <LangVersion>latest</LangVersion>
     <!-- Libraries multi-target LTS (.NET 8) + current STS (.NET 11). -->
     <MarkdownToPdfTargetFrameworks>net8.0;net11.0</MarkdownToPdfTargetFrameworks>
-    <!--
-      ImageSharp 3.2+ requires a Six Labors license at Release build time.
-      Open-source projects can get a free assembly-scoped community key at
-      https://licensing.sixlabors.com (AssemblyName: MarkdownToPdf.Core,
-      MarkdownToPdf, MarkdownToPdf.Tests). Set SIXLABORS_LICENSE_KEY to the
-      full issued license string, or place sixlabors.lic in the repo.
-    -->
-    <SixLaborsLicenseKey Condition="'$(SixLaborsLicenseKey)' == ''">$(SIXLABORS_LICENSE_KEY)</SixLaborsLicenseKey>
   </PropertyGroup>
 
   <!--
@@ -36,12 +28,6 @@
     <IncludeSymbols>true</IncludeSymbols>
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <!--
-      Suppress CS1591 (missing XML comment on publicly visible type) until
-      every public API has a doc comment; individual members remain free to
-      add them progressively without breaking the warnings-as-errors build.
-    -->
-    <NoWarn>$(NoWarn);CS1591</NoWarn>
     <!-- Opt-in: libraries that should produce a .nupkg flip this to true. -->
     <IsPackable>false</IsPackable>
   </PropertyGroup>

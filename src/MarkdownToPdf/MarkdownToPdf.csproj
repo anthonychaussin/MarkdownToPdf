@@ -34,8 +34,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Dependency metadata only: skip Six Labors build-time license targets on this pack-only project. -->
-    <PackageReference Include="SixLabors.ImageSharp" ExcludeAssets="build;buildTransitive;analyzers" />
+    <PackageReference Include="StbImageSharp" />
     <PackageReference Include="ZXing.Net" />
   </ItemGroup>
 

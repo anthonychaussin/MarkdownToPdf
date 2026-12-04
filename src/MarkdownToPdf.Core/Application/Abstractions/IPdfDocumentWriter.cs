@@ -6,5 +6,10 @@ namespace MarkdownToPdf.Core.Application.Abstractions;
 
 internal interface IPdfDocumentWriter
 {
-    void Write(LayoutDocument document, PdfTheme theme, Stream output, PdfRendererOptions? options);
+    void Write(
+        LayoutDocument document,
+        PdfTheme theme,
+        Stream output,
+        PdfRendererOptions? options,
+        CancellationToken cancellationToken = default);
 }

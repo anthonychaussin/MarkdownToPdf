@@ -36,24 +36,8 @@ jobs:
       - name: Restore
         run: dotnet restore MarkdownToPdf.slnx
 
-      - name: Resolve build configuration
-        id: config
-        env:
-          SIXLABORS_LICENSE_KEY: ${{ secrets.SIXLABORS_LICENSE_KEY }}
-        run: |
-          if [ -n "${SIXLABORS_LICENSE_KEY:-}" ]; then
-            echo "configuration=Release" >> "$GITHUB_OUTPUT"
-          else
-            echo "::warning::SIXLABORS_LICENSE_KEY is not set; running Debug CI. Add a Six Labors community key for Release builds (see README)."
-            echo "configuration=Debug" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Build
-        env:
-          SIXLABORS_LICENSE_KEY: ${{ secrets.SIXLABORS_LICENSE_KEY }}
-        run: dotnet build MarkdownToPdf.slnx -c ${{ steps.config.outputs.configuration }} --no-restore
+      - name: Build (Release)
+        run: dotnet build MarkdownToPdf.slnx -c Release --no-restore
 
       - name: Test
-        env:
-          SIXLABORS_LICENSE_KEY: ${{ secrets.SIXLABORS_LICENSE_KEY }}
-        run: dotnet test MarkdownToPdf.slnx -c ${{ steps.config.outputs.configuration }} --no-build --verbosity normal
+        run: dotnet test MarkdownToPdf.slnx -c Release --no-build --verbosity normal

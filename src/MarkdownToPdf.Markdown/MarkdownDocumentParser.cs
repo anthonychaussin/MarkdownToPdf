@@ -5,9 +5,29 @@ using MarkdownToPdf.Markdown.Application.Abstractions;
 
 namespace MarkdownToPdf.Markdown;
 
+/// <summary>
+/// Default Markdown-to-<see cref="PdfDocument"/> parser supporting common
+/// block and inline constructs plus library-specific directives.
+/// </summary>
 public sealed class MarkdownDocumentParser : IMarkdownDocumentParser
 {
+    /// <summary>
+    /// Parses Markdown text into a <see cref="PdfDocument"/>.
+    /// </summary>
+    /// <param name="markdown">Markdown source text.</param>
+    /// <param name="theme">Optional theme; when <see langword="null"/>, <see cref="PdfTheme.Default"/> is used.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="markdown"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="markdown"/> produces no document elements.</exception>
     public PdfDocument Parse(string markdown, PdfTheme? theme = null)
+    {
+        return Parse(markdown, theme, imageBasePath: null);
+    }
+
+    /// <summary>
+    /// Parses Markdown and resolves relative <c>![…](…)</c> image paths against
+    /// <paramref name="imageBasePath"/> when provided.
+    /// </summary>
+    public PdfDocument Parse(string markdown, PdfTheme? theme, string? imageBasePath)
     {
         ArgumentNullException.ThrowIfNull(markdown);
 
@@ -25,6 +45,13 @@ public sealed class MarkdownDocumentParser : IMarkdownDocumentParser
             var line = lines[index];
             if (string.IsNullOrWhiteSpace(line))
             {
+                index++;
+                continue;
+            }
+
+            if (MarkdownImageParser.TryCreateImageElement(line, imageBasePath, out var imageElement))
+            {
+                elements.Add(imageElement);
                 index++;
                 continue;
             }
@@ -248,7 +275,15 @@ public sealed class MarkdownDocumentParser : IMarkdownDocumentParser
             {
                 var paragraphText = BuildParagraphText(paragraphLines, hardBreaks);
                 var alignment = pendingParagraphAlignment ?? ParagraphAlignment.Left;
-                elements.Add(new Paragraph(InlineMarkdownParser.Parse(paragraphText), alignment));
+                if (MarkdownImageParser.ContainsInlineImage(paragraphText))
+                {
+                    MarkdownImageParser.AppendParagraphSegments(paragraphText, alignment, imageBasePath, elements);
+                }
+                else
+                {
+                    elements.Add(new Paragraph(InlineMarkdownParser.Parse(paragraphText), alignment));
+                }
+
                 pendingParagraphAlignment = null;
             }
         }
@@ -371,7 +406,8 @@ public sealed class MarkdownDocumentParser : IMarkdownDocumentParser
                || MarkdownDirectiveParser.TryParseTableDirective(line, out _, out _, out _, out _)
                || IsCodeFence(line)
                || MarkdownDirectiveParser.TryParseQrCodeLine(line, theme, out _)
-               || MarkdownDirectiveParser.TryParseBarcodeLine(line, out _);
+               || MarkdownDirectiveParser.TryParseBarcodeLine(line, out _)
+               || MarkdownImageParser.IsWholeLineImage(line);
     }
 
     private static bool IsBlockQuote(string line)
@@ -396,6 +432,13 @@ public sealed class MarkdownDocumentParser : IMarkdownDocumentParser
         return trimmed;
     }
 
+    /// <summary>
+    /// Reads Markdown from a stream and parses it into a <see cref="PdfDocument"/>.
+    /// </summary>
+    /// <param name="markdownStream">Readable stream containing Markdown bytes. The stream is left open.</param>
+    /// <param name="theme">Optional theme.</param>
+    /// <param name="encoding">Text encoding (defaults to UTF-8).</param>
+    /// <exception cref="ArgumentNullException"><paramref name="markdownStream"/> is <see langword="null"/>.</exception>
     public PdfDocument Parse(Stream markdownStream, PdfTheme? theme = null, Encoding? encoding = null)
     {
         ArgumentNullException.ThrowIfNull(markdownStream);
@@ -405,6 +448,13 @@ public sealed class MarkdownDocumentParser : IMarkdownDocumentParser
         return Parse(markdown, theme);
     }
 
+    /// <summary>
+    /// Reads a Markdown file and parses it into a <see cref="PdfDocument"/>.
+    /// </summary>
+    /// <param name="path">Non-empty path to a Markdown file.</param>
+    /// <param name="theme">Optional theme.</param>
+    /// <param name="encoding">Text encoding (defaults to UTF-8).</param>
+    /// <exception cref="ArgumentException"><paramref name="path"/> is null or whitespace.</exception>
     public PdfDocument ParseFile(string path, PdfTheme? theme = null, Encoding? encoding = null)
     {
         if (string.IsNullOrWhiteSpace(path))
@@ -412,8 +462,10 @@ public sealed class MarkdownDocumentParser : IMarkdownDocumentParser
             throw new ArgumentException("Markdown path must be non-empty.", nameof(path));
         }
 
+        var basePath = Path.GetDirectoryName(Path.GetFullPath(path));
         using var stream = File.OpenRead(path);
-        return Parse(stream, theme, encoding);
+        using var reader = new StreamReader(stream, encoding ?? Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+        return Parse(reader.ReadToEnd(), theme, basePath);
     }
 
     private static string JoinWithSpaces(string first, List<string> continuation)

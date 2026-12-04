@@ -3,8 +3,6 @@
 # Prerequisites (repository Settings → Secrets and variables → Actions):
 #   NUGET_API_KEY — API key from https://www.nuget.org/account/apikeys with
 #   scope "Push" for the MdToPdf package ID (or the whole account).
-#   SIXLABORS_LICENSE_KEY — full Six Labors license string (ImageSharp 3.2+
-#   Release builds). Free community keys: https://licensing.sixlabors.com
 #
 # Version: CI overrides MSBuild <Version> with 0.1.<GITHUB_RUN_NUMBER> so each
 # successful run produces a new, strictly increasing version on NuGet.
@@ -45,14 +43,7 @@ jobs:
         run: dotnet restore MarkdownToPdf.slnx
 
       - name: Build (Release)
-        env:
-          SIXLABORS_LICENSE_KEY: ${{ secrets.SIXLABORS_LICENSE_KEY }}
-        run: |
-          if [ -z "${SIXLABORS_LICENSE_KEY:-}" ]; then
-            echo "::error::SIXLABORS_LICENSE_KEY is not set. Add an ImageSharp community/commercial key under Settings → Secrets (see README)."
-            exit 1
-          fi
-          dotnet build MarkdownToPdf.slnx -c Release --no-restore -p:Version=${{ env.PACKAGE_VERSION }}
+        run: dotnet build MarkdownToPdf.slnx -c Release --no-restore -p:Version=${{ env.PACKAGE_VERSION }}
 
       - name: Test
         run: dotnet test MarkdownToPdf.slnx -c Release --no-build --verbosity normal

@@ -9,5 +9,7 @@ internal sealed partial class PdfWriter
         PdfFont Font,
         int? FontFileId,
         int? FontDescriptorId,
-        int FontObjectId);
+        int FontObjectId,
+        int? CidFontObjectId,
+        int? ToUnicodeObjectId);
 }

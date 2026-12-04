@@ -2,9 +2,9 @@
 
 namespace MarkdownToPdf.Core.Layout;
 
-public static partial class LayoutProfiling
+internal static partial class LayoutProfiling
 {
-    public readonly struct ScopeToken : IDisposable
+    internal readonly struct ScopeToken : IDisposable
     {
         private readonly int _index;
         private readonly long _start;

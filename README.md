@@ -49,21 +49,20 @@ renderer.Render(
     output);
 ```
 
-## Current limitations
+Unicode text requires an embedded TrueType theme (standard Helvetica/Courier stay ASCII-only):
 
-- Text rendering is ASCII-only for now (WinAnsi / standard or embedded TTF glyphs in the 32–126 range).
-- `RenderAsync` / `RenderMarkdownAsync` offload the synchronous pipeline on a thread-pool thread; cancellation is checked at entry, not mid-layout.
-
-## Building from source
-
-Release builds need a [Six Labors](https://sixlabors.com/pricing/) license key because of `SixLabors.ImageSharp` 3.2+. Open-source projects can request a free community key at [licensing.sixlabors.com](https://licensing.sixlabors.com) for assemblies `MarkdownToPdf.Core`, `MarkdownToPdf`, and `MarkdownToPdf.Tests`. Then either:
-
-```bash
-export SIXLABORS_LICENSE_KEY='<full issued license string>'
-dotnet build -c Release
+```csharp
+var theme = PdfTheme.FromTrueTypeFile("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf");
+renderer.RenderMarkdown("Café — naïve résumé", output, theme);
 ```
 
-or place a `sixlabors.lic` file in the repo (assembly-scoped community keys may be committed). Debug builds warn but still compile without a key.
+Markdown images (`![alt](path.png)`) are supported; relative paths resolve against the Markdown file directory when using `ParseFile` / `RenderMarkdownFromFile`.
+
+## Notes
+
+- Image decode uses **StbImageSharp** (MIT) — no Six Labors license.
+- `RenderAsync` observes cancellation during layout and page builds (CPU-bound, no fake `Task.Run`).
+- Embedded TTF faces use Identity-H CID fonts for Unicode BMP glyphs present in the font cmap.
 
 ## License
 
