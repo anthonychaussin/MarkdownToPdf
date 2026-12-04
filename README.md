@@ -2,7 +2,7 @@
 
 [![NuGet](https://img.shields.io/nuget/v/MdToPdf.svg)](https://www.nuget.org/packages/MdToPdf)
 [![NuGet Downloads](https://img.shields.io/nuget/dt/MdToPdf.svg)](https://www.nuget.org/packages/MdToPdf)
-[![.NET 8](https://img.shields.io/badge/.NET-8.0-512BD4)](https://dotnet.microsoft.com/en-us/download/dotnet/8.0)
+[![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4)](https://dotnet.microsoft.com/en-us/download/dotnet/10.0)
 [![.NET 11](https://img.shields.io/badge/.NET-11.0-512BD4)](https://dotnet.microsoft.com/en-us/download/dotnet/11.0)
 
 A lightweight library for rendering structured documents (including Markdown) to PDF.
@@ -23,7 +23,7 @@ dotnet add package MdToPdf
 | `MarkdownToPdf.Fonts.dll` | `src/MarkdownToPdf.Fonts` |
 | `MarkdownToPdf.Markdown.dll` | `src/MarkdownToPdf.Markdown` |
 
-Target frameworks: `net8.0` and `net11.0`.
+Target frameworks: `net10.0` (LTS) and `net11.0` (STS).
 
 ## Quick start
 

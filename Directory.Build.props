@@ -4,8 +4,8 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
-    <!-- Libraries multi-target LTS (.NET 8) + current STS (.NET 11). -->
-    <MarkdownToPdfTargetFrameworks>net8.0;net11.0</MarkdownToPdfTargetFrameworks>
+    <!-- Libraries multi-target LTS (.NET 10) + current STS (.NET 11). -->
+    <MarkdownToPdfTargetFrameworks>net10.0;net11.0</MarkdownToPdfTargetFrameworks>
   </PropertyGroup>
 
   <!--
